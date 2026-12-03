@@ -234,6 +234,9 @@ const countArrivals = () => {
   return { arrive, until }
 }
 
+const timeoutOf = req =>
+  new URL(req.url, 'http://localhost').searchParams.get('timeout')
+
 test('`pendingGroup` splits the pending `get` but not the cache entry', async t => {
   const NEVER_ANSWERED_MS = 2000
   const calls = []
@@ -250,12 +253,9 @@ test('`pendingGroup` splits the pending `get` but not the cache entry', async t 
         arrivals.arrive()
         return new URL(req.url, 'http://localhost').pathname
       },
-      pendingGroup: ({ req }) =>
-        new URL(req.url, 'http://localhost').searchParams.get('timeout'),
+      pendingGroup: ({ req }) => timeoutOf(req),
       get: async ({ req }) => {
-        const timeout = new URL(req.url, 'http://localhost').searchParams.get(
-          'timeout'
-        )
+        const timeout = timeoutOf(req)
         calls.push(timeout)
         if (timeout === 'short') {
           shortEntered()
