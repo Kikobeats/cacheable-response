@@ -2,6 +2,7 @@
 
 const http = require('http')
 const test = require('ava')
+const { setTimeout } = require('timers/promises')
 const got = require('got')
 
 const cacheableResponse = require('..')
@@ -215,4 +216,53 @@ test('non origin-form request targets do not poison the origin-form cache', asyn
   const homeAfterAbsolute = await rawRequest(url, '/')
   t.is(homeAfterAbsolute.body, '/')
   t.is(homeAfterAbsolute.headers['x-cache-status'], 'HIT')
+})
+
+test('`pendingGroup` splits the pending `get` but not the cache entry', async t => {
+  const calls = []
+  let releaseShort
+  const shortFailed = new Promise(resolve => (releaseShort = resolve))
+
+  const url = await runServer(
+    t,
+    cacheableResponse({
+      key: ({ req }) => new URL(req.url, 'http://localhost').pathname,
+      pendingGroup: ({ req }) =>
+        new URL(req.url, 'http://localhost').searchParams.get('timeout'),
+      get: async ({ req }) => {
+        const timeout = new URL(req.url, 'http://localhost').searchParams.get(
+          'timeout'
+        )
+        calls.push(timeout)
+        if (timeout === 'short') {
+          await shortFailed
+          throw new Error('ran out of time')
+        }
+        return { data: { timeout } }
+      },
+      send: ({ data, res }) => res.end(data.timeout)
+    }),
+    { throwErrors: false }
+  )
+
+  const short = got(`${url}/page?timeout=short`, {
+    throwHttpErrors: false,
+    retry: { limit: 0 }
+  })
+  const long = got(`${url}/page?timeout=long`, {
+    throwHttpErrors: false,
+    retry: { limit: 0 }
+  })
+  await setTimeout(50)
+  releaseShort()
+  const [shortResponse, longResponse] = await Promise.all([short, long])
+
+  t.deepEqual(calls, ['short', 'long'])
+  t.is(longResponse.body, 'long')
+  t.is(shortResponse.statusCode, 500)
+
+  const cached = await got(`${url}/page?timeout=short`, { retry: { limit: 0 } })
+  t.is(cached.body, 'long')
+  t.is(cached.headers['x-cache-status'], 'HIT')
+  t.deepEqual(calls, ['short', 'long'])
 })

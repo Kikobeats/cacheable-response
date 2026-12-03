@@ -15,6 +15,7 @@ const cacheableResponse = ({
   compress: enableCompression = false,
   get: rawGet,
   key: getKey = createKey(bypassQueryParameter),
+  pendingGroup,
   send,
   staleTtl: rawStaleTtl = 3600000,
   ttl: rawTtl = 86400000,
@@ -84,6 +85,7 @@ const cacheableResponse = ({
   const memoGet = memoize(get, cache, {
     key: memoKey,
     objectMode: true,
+    pendingGroup,
     staleTtl: staleTtlOf,
     ttl: ttlOf,
     value: storeValue

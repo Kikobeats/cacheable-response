@@ -237,6 +237,19 @@ Default: `() => {}`
 
 When it's present, every time cacheable-response is called, a log will be printed.
 
+##### pendingGroup
+
+Type: `function`<br/>
+Default: `undefined`
+
+Requests for the same key share one pending [`get`](#get). When `pendingGroup` is set, they share it only when it returns the same value for them too, taking `req, res` as input.
+
+The value is not part of the cache key, so every group reads and writes the same cache entry. Use it when a request can finish a `get` that another one cannot, such as a longer time limit:
+
+```js
+const pendingGroup = ({ req }) => req.query.timeout
+```
+
 ##### send
 
 _Required_<br/>
