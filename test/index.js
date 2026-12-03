@@ -258,6 +258,7 @@ test('`pendingGroup` splits the pending `get` but not the cache entry', async t 
 
   const short = request('short')
   await shortInGet
+  const sameGroup = request('short')
   const long = await Promise.race([
     request('long'),
     setTimeout(NEVER_ANSWERED_MS)
@@ -268,10 +269,42 @@ test('`pendingGroup` splits the pending `get` but not the cache entry', async t 
   t.deepEqual(calls, ['short', 'long'])
 
   releaseShort()
-  t.is((await short).statusCode, 500)
+  t.deepEqual(
+    (await Promise.all([short, sameGroup])).map(({ statusCode }) => statusCode),
+    [500, 500]
+  )
 
   const cached = await request('short')
   t.is(cached.body, 'long')
   t.is(cached.headers['x-cache-status'], 'HIT')
   t.deepEqual(calls, ['short', 'long'])
+})
+
+test('requests for the same key share one pending `get` without `pendingGroup`', async t => {
+  let calls = 0
+  let release
+  const released = new Promise(resolve => (release = resolve))
+
+  const url = await runServer(
+    t,
+    cacheableResponse({
+      get: async () => {
+        ++calls
+        await released
+        return { data: 'shared' }
+      },
+      send: ({ data, res }) => res.end(data)
+    })
+  )
+  t.teardown(release)
+
+  const requests = [got(`${url}/page`), got(`${url}/page`)]
+  await setTimeout(50)
+  release()
+
+  t.deepEqual(
+    (await Promise.all(requests)).map(({ body }) => body),
+    ['shared', 'shared']
+  )
+  t.is(calls, 1)
 })

@@ -136,3 +136,7 @@ const grouped: InputParams<GetOpts, {}, Data> = {
   pendingGroup: ({ req }) => req.url ?? ''
 }
 cacheableResponse(grouped)
+
+cacheableResponse<GetOpts, {}, Data>({ ...params, pendingGroup: () => 30_000 })
+// @ts-expect-error a group is a string or a number
+cacheableResponse<GetOpts, {}, Data>({ ...params, pendingGroup: () => true })
