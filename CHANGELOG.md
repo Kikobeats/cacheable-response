@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## 2.11.0 (2026-12-03)
+
+
+### Features
+
+* add `pendingGroup` to split the pending get by request ([#156](https://github.com/Kikobeats/cacheable-response/issues/156)) ([03d66c6](https://github.com/Kikobeats/cacheable-response/commit/03d66c6f4f0cfcbf9649ca24bd79a74e345b97c5))
+
 ### 2.10.27 (2026-11-24)
 
 ### 2.10.26 (2026-10-29)
