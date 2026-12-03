@@ -279,6 +279,7 @@ test('`pendingGroup` splits the pending `get` but not the cache entry', async t 
   const short = request('short')
   await shortInGet
   const sameGroup = request('short')
+  await arrivals.until(2)
   const long = await Promise.race([
     request('long'),
     setTimeout(NEVER_ANSWERED_MS)
@@ -288,7 +289,6 @@ test('`pendingGroup` splits the pending `get` but not the cache entry', async t 
   t.is(long.body, 'long')
   t.deepEqual(calls, ['short', 'long'])
 
-  await arrivals.until(3)
   releaseShort()
   t.deepEqual(
     (await Promise.all([short, sameGroup])).map(({ statusCode }) => statusCode),
