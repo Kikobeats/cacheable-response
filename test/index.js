@@ -2,6 +2,7 @@
 
 const http = require('http')
 const test = require('ava')
+const { setTimeout } = require('timers/promises')
 const got = require('got')
 
 const cacheableResponse = require('..')
@@ -215,4 +216,121 @@ test('non origin-form request targets do not poison the origin-form cache', asyn
   const homeAfterAbsolute = await rawRequest(url, '/')
   t.is(homeAfterAbsolute.body, '/')
   t.is(homeAfterAbsolute.headers['x-cache-status'], 'HIT')
+})
+
+const countArrivals = () => {
+  const waiting = []
+  let arrived = 0
+  const arrive = () => {
+    ++arrived
+    waiting
+      .filter(({ count }) => arrived >= count)
+      .forEach(({ resolve }) => resolve())
+  }
+  const until = count =>
+    new Promise(resolve =>
+      arrived >= count ? resolve() : waiting.push({ count, resolve })
+    )
+  return { arrive, until }
+}
+
+const timeoutOf = req =>
+  new URL(req.url, 'http://localhost').searchParams.get('timeout')
+
+test('`pendingGroup` splits the pending `get` but not the cache entry', async t => {
+  const NEVER_ANSWERED_MS = 2000
+  const calls = []
+  let shortEntered
+  const shortInGet = new Promise(resolve => (shortEntered = resolve))
+  let releaseShort
+  const shortFails = new Promise(resolve => (releaseShort = resolve))
+  const arrivals = countArrivals()
+
+  const url = await runServer(
+    t,
+    cacheableResponse({
+      key: ({ req }) => {
+        arrivals.arrive()
+        return new URL(req.url, 'http://localhost').pathname
+      },
+      pendingGroup: ({ req }) => timeoutOf(req),
+      get: async ({ req }) => {
+        const timeout = timeoutOf(req)
+        calls.push(timeout)
+        if (timeout === 'short') {
+          shortEntered()
+          await shortFails
+          throw new Error('ran out of time')
+        }
+        return { data: { timeout } }
+      },
+      send: ({ data, res }) => res.end(data.timeout)
+    }),
+    { throwErrors: false }
+  )
+  t.teardown(releaseShort)
+
+  const request = timeout =>
+    got(`${url}/page?timeout=${timeout}`, {
+      throwHttpErrors: false,
+      retry: { limit: 0 }
+    })
+
+  const short = request('short')
+  await shortInGet
+  const sameGroup = request('short')
+  await arrivals.until(2)
+  const long = await Promise.race([
+    request('long'),
+    setTimeout(NEVER_ANSWERED_MS)
+  ])
+
+  t.is(long?.statusCode, 200)
+  t.is(long.body, 'long')
+  t.deepEqual(calls, ['short', 'long'])
+
+  releaseShort()
+  t.deepEqual(
+    (await Promise.all([short, sameGroup])).map(({ statusCode }) => statusCode),
+    [500, 500]
+  )
+
+  const cached = await request('short')
+  t.is(cached.body, 'long')
+  t.is(cached.headers['x-cache-status'], 'HIT')
+  t.deepEqual(calls, ['short', 'long'])
+})
+
+test('requests for the same key share one pending `get` without `pendingGroup`', async t => {
+  let calls = 0
+  let release
+  const released = new Promise(resolve => (release = resolve))
+  const arrivals = countArrivals()
+
+  const url = await runServer(
+    t,
+    cacheableResponse({
+      key: ({ req }) => {
+        arrivals.arrive()
+        return req.url
+      },
+      get: async () => {
+        ++calls
+        await released
+        return { data: 'shared' }
+      },
+      send: ({ data, res }) => res.end(data)
+    })
+  )
+  t.teardown(release)
+
+  const requests = [got(`${url}/page`), got(`${url}/page`)]
+  await arrivals.until(2)
+  release()
+
+  t.deepEqual(
+    (await Promise.all(requests)).map(({ body }) => body),
+    ['shared', 'shared']
+  )
+  t.is(calls, 1)
 })

@@ -130,3 +130,13 @@ cacheableResponse<GetOpts, {}, Data>({ ...params, cache: { namespace: 'ssr', ...
 const onlyIterator = { iterator: () => undefined }
 // @ts-expect-error own iterator stays on the instance when the store does not install one
 cacheableResponse<GetOpts, {}, Data>({ ...params, cache: { namespace: 'ssr', ...onlyIterator } })
+
+const grouped: InputParams<GetOpts, {}, Data> = {
+  ...params,
+  pendingGroup: ({ req }) => req.url ?? ''
+}
+cacheableResponse(grouped)
+
+cacheableResponse<GetOpts, {}, Data>({ ...params, pendingGroup: () => 30_000 })
+// @ts-expect-error a group is a string or a number
+cacheableResponse<GetOpts, {}, Data>({ ...params, pendingGroup: () => true })

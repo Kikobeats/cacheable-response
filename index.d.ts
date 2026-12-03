@@ -100,6 +100,13 @@ declare namespace CacheableResponse {
     logger?: (payload: object) => void;
 
     /**
+     * Requests for the same key share one pending `get` only when this returns the same value for them too.
+     *
+     * The value is not part of the cache key, so every group reads and writes the same cache entry.
+     */
+    pendingGroup?: (opts: Options) => string | number;
+
+    /**
      * The method used to determinate how the content should be rendered.
      *
      * Props are checked here but not inferred from here, so a `Keyv<any>` cache
