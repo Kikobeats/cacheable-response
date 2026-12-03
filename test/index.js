@@ -219,9 +219,12 @@ test('non origin-form request targets do not poison the origin-form cache', asyn
 })
 
 test('`pendingGroup` splits the pending `get` but not the cache entry', async t => {
+  const NEVER_ANSWERED_MS = 2000
   const calls = []
+  let shortEntered
+  const shortInGet = new Promise(resolve => (shortEntered = resolve))
   let releaseShort
-  const shortFailed = new Promise(resolve => (releaseShort = resolve))
+  const shortFails = new Promise(resolve => (releaseShort = resolve))
 
   const url = await runServer(
     t,
@@ -235,7 +238,8 @@ test('`pendingGroup` splits the pending `get` but not the cache entry', async t 
         )
         calls.push(timeout)
         if (timeout === 'short') {
-          await shortFailed
+          shortEntered()
+          await shortFails
           throw new Error('ran out of time')
         }
         return { data: { timeout } }
@@ -244,24 +248,29 @@ test('`pendingGroup` splits the pending `get` but not the cache entry', async t 
     }),
     { throwErrors: false }
   )
+  t.teardown(releaseShort)
 
-  const short = got(`${url}/page?timeout=short`, {
-    throwHttpErrors: false,
-    retry: { limit: 0 }
-  })
-  const long = got(`${url}/page?timeout=long`, {
-    throwHttpErrors: false,
-    retry: { limit: 0 }
-  })
-  await setTimeout(50)
-  releaseShort()
-  const [shortResponse, longResponse] = await Promise.all([short, long])
+  const request = timeout =>
+    got(`${url}/page?timeout=${timeout}`, {
+      throwHttpErrors: false,
+      retry: { limit: 0 }
+    })
 
+  const short = request('short')
+  await shortInGet
+  const long = await Promise.race([
+    request('long'),
+    setTimeout(NEVER_ANSWERED_MS)
+  ])
+
+  t.is(long?.statusCode, 200)
+  t.is(long.body, 'long')
   t.deepEqual(calls, ['short', 'long'])
-  t.is(longResponse.body, 'long')
-  t.is(shortResponse.statusCode, 500)
 
-  const cached = await got(`${url}/page?timeout=short`, { retry: { limit: 0 } })
+  releaseShort()
+  t.is((await short).statusCode, 500)
+
+  const cached = await request('short')
   t.is(cached.body, 'long')
   t.is(cached.headers['x-cache-status'], 'HIT')
   t.deepEqual(calls, ['short', 'long'])
