@@ -218,6 +218,22 @@ test('non origin-form request targets do not poison the origin-form cache', asyn
   t.is(homeAfterAbsolute.headers['x-cache-status'], 'HIT')
 })
 
+const countArrivals = () => {
+  const waiting = []
+  let arrived = 0
+  const arrive = () => {
+    ++arrived
+    waiting
+      .filter(({ count }) => arrived >= count)
+      .forEach(({ resolve }) => resolve())
+  }
+  const until = count =>
+    new Promise(resolve =>
+      arrived >= count ? resolve() : waiting.push({ count, resolve })
+    )
+  return { arrive, until }
+}
+
 test('`pendingGroup` splits the pending `get` but not the cache entry', async t => {
   const NEVER_ANSWERED_MS = 2000
   const calls = []
@@ -225,11 +241,15 @@ test('`pendingGroup` splits the pending `get` but not the cache entry', async t 
   const shortInGet = new Promise(resolve => (shortEntered = resolve))
   let releaseShort
   const shortFails = new Promise(resolve => (releaseShort = resolve))
+  const arrivals = countArrivals()
 
   const url = await runServer(
     t,
     cacheableResponse({
-      key: ({ req }) => new URL(req.url, 'http://localhost').pathname,
+      key: ({ req }) => {
+        arrivals.arrive()
+        return new URL(req.url, 'http://localhost').pathname
+      },
       pendingGroup: ({ req }) =>
         new URL(req.url, 'http://localhost').searchParams.get('timeout'),
       get: async ({ req }) => {
@@ -268,6 +288,7 @@ test('`pendingGroup` splits the pending `get` but not the cache entry', async t 
   t.is(long.body, 'long')
   t.deepEqual(calls, ['short', 'long'])
 
+  await arrivals.until(3)
   releaseShort()
   t.deepEqual(
     (await Promise.all([short, sameGroup])).map(({ statusCode }) => statusCode),
@@ -284,10 +305,15 @@ test('requests for the same key share one pending `get` without `pendingGroup`',
   let calls = 0
   let release
   const released = new Promise(resolve => (release = resolve))
+  const arrivals = countArrivals()
 
   const url = await runServer(
     t,
     cacheableResponse({
+      key: ({ req }) => {
+        arrivals.arrive()
+        return req.url
+      },
       get: async () => {
         ++calls
         await released
@@ -299,7 +325,7 @@ test('requests for the same key share one pending `get` without `pendingGroup`',
   t.teardown(release)
 
   const requests = [got(`${url}/page`), got(`${url}/page`)]
-  await setTimeout(50)
+  await arrivals.until(2)
   release()
 
   t.deepEqual(
