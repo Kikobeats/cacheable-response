@@ -54,7 +54,7 @@
     "typescript": "latest"
   },
   "engines": {
-    "node": ">= 22"
+    "node": ">= 22.12"
   },
   "files": [
     "index.d.ts",
