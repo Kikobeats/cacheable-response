@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### 2.11.2 (2026-12-26)
+
+
+### Bug Fixes
+
+* require Node 22.12 in engines ([#160](https://github.com/Kikobeats/cacheable-response/issues/160)) ([d01f349](https://github.com/Kikobeats/cacheable-response/commit/d01f3496ea953837f2b8f6c1f3bc3bda1b812377))
+
 ### 2.11.1 (2026-12-26)
 
 ## 2.11.0 (2026-12-03)
