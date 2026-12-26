@@ -1,7 +1,7 @@
 'use strict'
 
 const test = require('ava')
-const got = require('got')
+const { default: got } = require('got')
 
 const cacheableResponse = require('..')
 const { parseCacheControl, runServer } = require('./helpers')

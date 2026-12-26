@@ -3,7 +3,7 @@
 const http = require('http')
 const test = require('ava')
 const { setTimeout } = require('timers/promises')
-const got = require('got')
+const { default: got } = require('got')
 
 const cacheableResponse = require('..')
 const { runServer } = require('./helpers')
@@ -141,7 +141,7 @@ test('prevent send if get throws an error', async t => {
     { throwErrors: false }
   )
   try {
-    await got(`${url}/kikobeats`, { retry: 0 })
+    await got(`${url}/kikobeats`, { retry: { limit: 0 } })
   } catch (err) {
     t.false(isSendCalled)
   }

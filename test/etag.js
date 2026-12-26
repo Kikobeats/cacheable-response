@@ -2,7 +2,7 @@
 
 const Keyv = require('@keyvhq/core')
 const test = require('ava')
-const got = require('got')
+const { default: got } = require('got')
 
 const cacheableResponse = require('..')
 const { runServer } = require('./helpers')
