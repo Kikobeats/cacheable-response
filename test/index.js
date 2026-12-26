@@ -124,13 +124,14 @@ test('exit early is response was written', async t => {
 })
 
 test('prevent send if get throws an error', async t => {
-  t.plan(1)
+  let getCalls = 0
   let isSendCalled = false
   const url = await runServer(
     t,
     cacheableResponse({
       compress: true,
       get: () => {
+        ++getCalls
         throw Error()
       },
       send: ({ res }) => {
@@ -140,11 +141,14 @@ test('prevent send if get throws an error', async t => {
     }),
     { throwErrors: false }
   )
-  try {
-    await got(`${url}/kikobeats`, { retry: { limit: 0 } })
-  } catch (err) {
-    t.false(isSendCalled)
-  }
+
+  const { response } = await t.throwsAsync(
+    got(`${url}/kikobeats`, { retry: { limit: 0 } })
+  )
+
+  t.is(response?.statusCode, 500)
+  t.is(getCalls, 1)
+  t.false(isSendCalled)
 })
 
 test('return empty 304 response when If-None-Match matches ETag', async t => {
